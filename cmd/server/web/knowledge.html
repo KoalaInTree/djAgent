@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知识库导入 - Eino Agent</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; }
+    body { margin: 0; background: #10131a; color: #e8edf5; }
+    main { max-width: 900px; margin: 0 auto; padding: 40px 18px; }
+    a { color: #93c5fd; }
+    h1 { margin: 0 0 8px; }
+    .sub { color: #98a3b5; margin-bottom: 24px; }
+    .panel { background: #1a202c; border: 1px solid #303b4f; border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+    input[type=file] { width: 100%; padding: 14px 0; }
+    button { border: 0; border-radius: 10px; padding: 11px 18px; background: #22c55e; color: #07130b; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: wait; }
+    #status { margin-top: 12px; color: #a7f3d0; white-space: pre-wrap; }
+    #status.error { color: #fca5a5; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 11px 8px; border-bottom: 1px solid #303b4f; }
+    th { color: #98a3b5; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="/">← 返回对话</a></p>
+    <h1>知识库导入</h1>
+    <div class="sub">导入文本资料，后续可接入 Eino Retriever / RAG。</div>
+      <section class="panel">
+      <form id="upload-form">
+        <input id="file" name="file" type="file" accept=".txt,.md,.markdown,.json,.csv" required>
+        <button id="upload" type="submit">导入文件</button>
+      </form>
+        <div id="status"></div>
+    </section>
+    <section class="panel">
+      <h2>已导入文件</h2>
+        <table><thead><tr><th>文件名</th><th>大小</th><th>路径</th><th>操作</th></tr></thead><tbody id="documents"></tbody></table>
+    </section>
+  </main>
+  <script>
+    const form = document.querySelector('#upload-form');
+    const file = document.querySelector('#file');
+    const upload = document.querySelector('#upload');
+    const status = document.querySelector('#status');
+    const documents = document.querySelector('#documents');
+    function render(items) {
+      documents.innerHTML = items.length ? items.map(item => `<tr><td>${escapeHTML(item.name)}</td><td>${(item.size / 1024).toFixed(1)} KB</td><td>${escapeHTML(item.path)}</td><td><button class="delete" data-name="${escapeHTML(item.name)}">删除</button></td></tr>`).join('') : '<tr><td colspan="4">暂无文件</td></tr>';
+    }
+    function escapeHTML(value) { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+      async function load() { const response = await fetch('/api/knowledge'); const data = await response.json(); render(data.documents || []); }
+      documents.addEventListener('click', async event => { const button = event.target.closest('button.delete'); if (!button) return; const name = button.dataset.name; if (!confirm(`确定删除 ${name} 吗？删除后无法恢复。`)) return; button.disabled = true; try { const response = await fetch(`/api/knowledge?name=${encodeURIComponent(name)}`, { method: 'DELETE' }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || '删除失败'); status.className = ''; status.textContent = `已删除：${name}`; await load(); } catch (error) { status.className = 'error'; status.textContent = `删除失败：${error.message}`; } finally { button.disabled = false; } });
+    form.addEventListener('submit', async event => {
+      event.preventDefault(); if (!file.files.length) return; upload.disabled = true; status.className = ''; status.textContent = '正在导入...';
+      try { const body = new FormData(); body.append('file', file.files[0]); const response = await fetch('/api/knowledge', { method: 'POST', body }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || '导入失败'); status.textContent = `导入成功：${data.document?.name || '文件'}，已生成 ${data.chunks || 0} 个知识片段`; file.value = ''; await load(); }
+      catch (error) { status.className = 'error'; status.textContent = `导入失败：${error.message}`; }
+      finally { upload.disabled = false; }
+    });
+    load().catch(error => { status.className = 'error'; status.textContent = error.message; });
+  </script>
+</body>
+</html>

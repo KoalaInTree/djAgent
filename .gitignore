@@ -1,0 +1,7 @@
+.cache/
+server.exe
+.idea/
+.gocache*/
+config.local.json
+knowledge/*
+!knowledge/.gitkeep
